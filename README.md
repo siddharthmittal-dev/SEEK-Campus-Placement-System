@@ -193,6 +193,7 @@ For integration testing, first run migrations and seeds against a dedicated data
 | [Project details](docs/project_details.md) | Schema, workflows, REST API map, analytics definitions, and design decisions. |
 | [Viva preparation](docs/explanation_for_viva.md) | Suggested demonstration order and questions for project evaluation. |
 | [SQL examples](docs/queries.sql) | Example queries for explaining the database during a viva. |
+| [Interactive architecture guide](SEEK-Architecture-Viva.html) | Clickable offline explanation of the system pipeline and project phases. |
 | [Design system](DESIGN.md) | Implemented visual tokens, layout rules, and component behavior. |
 
 Start with [the setup guide](docs/setup.md) to run SEEK, then use [the viva guide](docs/explanation_for_viva.md) to walk through a complete student, recruiter, and administrator demonstration.

@@ -1,0 +1,263 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEEK architecture and viva explorer</title><style>
+body{margin:0;background:#f5f4ef;color:#192d32;font:16px/1.65 system-ui}main{max-width:1100px;margin:auto;padding:32px 20px}h1{font-size:36px;line-height:1.2}h2{font-size:24px}button,summary{cursor:pointer}button{font:inherit;padding:10px 16px;border:1px solid #bbc9c8;border-radius:8px;background:white;color:inherit}button[aria-pressed=true]{background:#18594e;color:white}nav{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}.flow{display:flex;flex-direction:column;align-items:stretch;gap:8px}.node{text-align:left;width:100%}.arrow{text-align:center;color:#526967}.layout{display:grid;grid-template-columns:1fr 1fr;gap:28px}.detail{background:white;padding:24px;border-radius:12px;align-self:start;position:sticky;top:20px}code{overflow-wrap:anywhere}details{border-top:1px solid #c9d2cd;padding:18px 0}summary{font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}small{color:#53656a}a{color:#18594e}@media(max-width:700px){.layout{grid-template-columns:1fr}.detail{position:static}h1{font-size:28px}}@media print{button{border:none}.layout{display:block}.detail{position:static}}
+</style><main><small>SEEK / Architecture learning companion</small><h1>From student action to committed placement record</h1><p>Select a pipeline, then a card to inspect its responsibility, implementation file and viva explanation. Arrows show the main sequence. The recruitment cards explain alternative and terminal branches.</p><nav id="nav" aria-label="Architecture views"></nav><div class="layout"><section id="flow" class="flow" aria-label="Flowchart"></section><aside class="detail" id="detail" aria-live="polite"></aside></div><h2>Complete viva and project guide</h2><p>The expandable sections preserve the existing project guide, including demonstration steps, 21 viva questions, normalization qualifications, route map and setup instructions.</p><details><summary>explanation_for_viva.md</summary><pre># Viva guide
+
+## Demonstration sequence
+
+1. Show the landing page and explain the three portals.
+2. Sign in as student; show profile, resume URL and eligibility reasons.
+3. Search an eligible job and apply. Refresh to prove persistence.
+4. Sign in as the job's recruiter. Shortlist the application, schedule an interview, complete it, select the student and create an offer.
+5. Sign in as the student and accept the offer. Show that further applications are blocked by the single-offer policy.
+6. Sign in as admin. Show the changed placement percentage, company totals and audit trail. Approve a pending recruiter.
+7. Open MySQL and execute `docs/queries.sql` to discuss keys, joins, aggregation and EXPLAIN. Use the dedicated test database for destructive or invalid-insert demonstrations.
+
+## Questions and answers
+
+**1. Why use three tiers?** React handles presentation, Express handles authorization/business rules, and MySQL stores durable relational state. Browser code cannot bypass backend validation by changing a displayed eligibility tag.
+
+**2. Why a shared users table?** All roles share login, password hashing, status and session revocation. Student/recruiter profiles have different attributes, so they use one-to-one role tables. Admins need no additional profile.
+
+**3. What is the difference between a primary and foreign key?** A primary key uniquely identifies a row. A foreign key references an existing candidate key and protects referential integrity. For example, an application cannot reference a nonexistent student.
+
+**4. Why a job_branches table?** A job may allow many branches, and a branch may qualify for many jobs. A junction table models this relationship and prevents comma-separated lists from violating atomicity.
+
+**5. Does this schema satisfy 3NF?** Most entity dependencies are key → attributes, with branch/company/authentication facts separated. The strict qualification is ownership: if a job's recruiter is permanently defined by the drive creator, that recruiter column is derivable and should be removed. Our model treats job owner and assigned interviewer as separate authorization relationships, currently constrained by the API. See project_details.md for the full dependency argument.
+
+**6. Why is a unique application constraint needed if the API checks first?** Two requests can race. Row locking serializes relevant work, and UNIQUE(student_id,job_id) independently prevents duplicate committed rows. A frontend disabled button is not a concurrency guarantee.
+
+**7. What does ACID mean here?** Atomicity: offer creation and application stage update commit together. Consistency: checks and foreign keys preserve invariants. Isolation: row locks serialize conflicting eligibility/acceptance operations. Durability: committed InnoDB changes persist according to the database configuration.
+
+**8. How is rollback tested?** The integration test starts a transaction, inserts an audit row, deliberately throws, and asserts the audit count is unchanged afterward.
+
+**9. How do you handle deadlocks?** The transaction helper rolls back and retries ER_LOCK_DEADLOCK twice. Other failures propagate. Callbacks contain database work only, so a retry does not resend an email or perform an external action.
+
+**10. How are passwords stored?** bcrypt with cost 12, never plaintext. Signup rejects passwords exceeding bcrypt's 72-byte limit. Password hashes are never returned in APIs.
+
+**11. Why not put JWTs in localStorage?** The session is in an HttpOnly cookie so ordinary JavaScript cannot read it. SameSite, Origin validation and HTTPS/Secure in production address browser request risks. HttpOnly does not make every XSS attack harmless.
+
+**12. How does logout invalidate a JWT?** users.token_version is included in the signed token and checked on every request. Logout increments the stored version; all previously issued tokens stop working. This trades fully stateless JWT validation for explicit revocation.
+
+**13. What is RBAC versus ownership?** RBAC allows a recruiter to create a job. Ownership separately checks that the drive/job/application belongs to that recruiter. Role checks alone would let one recruiter modify another company's applicants.
+
+**14. Why parameterized SQL?** User values are bound separately from SQL syntax. Validated role-dependent WHERE clauses are built by the server; request text is not interpolated as SQL.
+
+**15. What is INNER JOIN versus LEFT JOIN?** INNER JOIN keeps matching relationships. LEFT JOIN keeps the left row even if no right-side record exists. Company reporting uses LEFT JOIN to retain a company with zero applications.
+
+**16. Why COUNT(DISTINCT student_id)?** A student may have multiple applications and offers. Counting joined rows would inflate placement totals. Only distinct students with accepted offers count as placed.
+
+**17. How is median CTC calculated?** Sort accepted-offer CTC values. For odd N use the middle value; for even N average the two middle values. An empty dataset returns null, displayed as a dash. SQL window functions can compute the same result.
+
+**18. What does EXPLAIN show?** It shows the optimizer's plan, chosen key and estimated rows. The integration test verifies the student/job application lookup uses an index. Tiny datasets may reasonably use full scans for other queries.
+
+**19. Why store UTC?** It avoids ambiguous server-local timestamps. The browser converts local input to UTC for writes and formats UTC responses in the viewer's timezone. Joining dates are date-only values.
+
+**20. Why are records closed instead of deleted?** Applications and offers are historical placement evidence. Restrictive foreign keys and status changes preserve that history. Replacing branch mappings is allowed only before a job has applicants.
+
+**21. What is missing for production?** Verified academics, identity/email verification, account recovery, deployment-specific HTTPS and proxy settings, backups, pagination, distributed rate limiting where needed, operational monitoring and independent security review. The local demonstration does not claim those are complete.
+
+## Ownership for a three-member team
+
+The supplied plan's division remains useful: database lead owns schema/queries, backend lead owns permissions/workflows, frontend lead owns portals. This generated implementation does not fabricate team commits or claim three people authored it. Each member should explain the whole application and then demonstrate their assigned area.
+</pre></details><details><summary>project_details.md</summary><pre># SEEK project details
+
+## Purpose and scope
+
+SEEK centralizes a college's recruitment process: student academic profiles, recruiter onboarding, jobs, eligibility, applications, interviews, offers, and placement reporting. Three roles share one relational database through an Express API. The frontend never connects directly to MySQL.
+
+The implementation preserves the requested React/Vite/TypeScript and Express/MySQL stack. It is locally runnable and is not deployed to Sites. The backend keeps its HTTP handlers in one router module, validation in `validators.ts`, pure business rules in `domain.ts`, and reusable SQL/transaction helpers in `database/connection.ts`. This deliberately compact organization differs from the plan's suggested one-directory-per-layer layout; all queries remain parameterized.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Student[Student portal] --&gt; API[Express REST API]
+  Recruiter[Recruiter portal] --&gt; API
+  Admin[Placement office] --&gt; API
+  API --&gt; Auth[JWT cookie / RBAC / ownership]
+  Auth --&gt; Rules[Zod validation / eligibility / stage rules]
+  Rules --&gt; SQL[Parameterized mysql2 queries]
+  SQL --&gt; DB[(MySQL 8 / InnoDB)]
+```
+
+React Router provides separate portal routes. Vite proxies `/api` in development; Express serves the built React app in the single-port configuration. Authentication is a one-hour JWT in an HttpOnly, SameSite=Lax cookie. Production mode adds Secure. Every authenticated request rechecks account status and token version against MySQL. Logout increments the version to revoke existing tokens. Writes require an allowed Origin. API responses are not cached. HTML rendering escapes user-supplied text; resume and company URL input is limited to HTTP(S).
+
+## Relational design
+
+```mermaid
+erDiagram
+  users ||--o| students : has
+  users ||--o| recruiters : has
+  users ||--o{ audit_logs : performs
+  branches ||--o{ students : contains
+  companies ||--o{ recruiters : employs
+  companies ||--o{ placement_drives : runs
+  recruiters ||--o{ placement_drives : creates
+  placement_drives ||--o{ jobs : contains
+  recruiters ||--o{ jobs : owns
+  jobs ||--o{ job_branches : allows
+  branches ||--o{ job_branches : maps
+  students ||--o{ applications : submits
+  jobs ||--o{ applications : receives
+  applications ||--o{ interviews : schedules
+  recruiters ||--o{ interviews : conducts
+  applications ||--o| offers : receives
+```
+
+| Table            | Candidate keys / relationships     | Purpose                                            |
+| ---------------- | ---------------------------------- | -------------------------------------------------- |
+| users            | id; email                          | Password hash, role, status and revocation version |
+| students         | id; user_id; enrollment            | Academic data, contact, resume link                |
+| recruiters       | id; user_id                        | Company membership and designation                 |
+| companies        | id                                 | Company details; name is not assumed unique        |
+| branches         | id; code; name                     | Academic discipline                                |
+| placement_drives | id; company/recruiter foreign keys | Recruitment season or event                        |
+| jobs             | id; drive/recruiter foreign keys   | Role, pay, deadlines and criteria                  |
+| job_branches     | (job_id, branch_id)                | Many-to-many eligibility mapping                   |
+| applications     | id; (student_id, job_id)           | Current recruitment stage                          |
+| interviews       | id; (application_id, round_number) | Multiple rounds with schedule and feedback         |
+| offers           | id; application_id                 | One offer per application                          |
+| audit_logs       | id; actor_user_id foreign key      | Append-only application-level activity history     |
+
+All twelve tables use InnoDB. Foreign keys use restrictive default deletion behavior: historical records are preserved. Accounts are suspended and jobs/drives closed instead of deleting recruitment history. The application can replace job-branch mappings only before a job receives applications.
+
+Checks enforce CGPA between 0 and 10, nonnegative ordered CTC, valid drive date order, and positive interview rounds. Unique constraints prevent duplicate emails, enrollments, applications, branch mappings, interview rounds and offers. Foreign-key indexes support joins; explicit indexes cover job status/deadline, application status, interview date and audit actor/date.
+
+## Normalization analysis
+
+For each entity table, its surrogate id determines all remaining attributes. Alternate keys in users, students, recruiters, branches, applications, interviews and offers determine the same complete row. The only composite-key-only table, job_branches, has no non-key attributes, so it cannot contain a partial dependency. All scalar fields contain one value; repeated interviews, applications, and eligible branches are separate rows. This supports 1NF and 2NF.
+
+Company names and branch descriptions are not copied into student/job/application rows. Authentication attributes are separated from role profiles. This removes the main transitive dependencies and supports 3NF **under the implemented ownership model**, where the job owner is a distinct authorization relationship that can, in principle, differ from the drive creator. At present the API requires creators to own the parent drive. If ownership is permanently defined as inherited from the drive, `jobs.created_by_recruiter_id` becomes derivable and should be removed to maintain strict 3NF. Likewise an interview's recruiter is currently constrained to the job owner but is modeled as the assigned interviewer. This is an explicit design qualification, not an unconditional claim that splitting tables proves 3NF.
+
+## Business rules and transactions
+
+- Students must have a resume URL and satisfy CGPA, backlogs, branch and graduation-year criteria. Jobs must be published, belong to an active drive, and have a future deadline. A previous application (including a withdrawn one) blocks reapplication. A student with an accepted offer cannot apply again.
+- Application submission locks the student and job rows, recomputes eligibility, inserts the application, and appends an audit event in one transaction. The unique pair constraint is a second concurrency guard.
+- Allowed stages: applied → shortlisted/rejected; shortlisted → interview/selected/rejected; interview → selected/rejected. Creating an offer moves selected → offered in the same transaction. Students may withdraw while applied/shortlisted/interview. Rejection or withdrawal cancels scheduled rounds.
+- Interview creation locks the application, checks ownership/stage, inserts a unique round and updates the stage atomically. Existing interviews can be rescheduled, completed with feedback, or cancelled.
+- Offers can be created only for selected applications. Response deadlines are enforced. Acceptance locks the student to serialize competing acceptances and enforces one accepted offer per student.
+- Jobs with applications cannot have their terms rewritten. They can be closed, preserving history; a replacement role can be posted.
+- Transaction helper rolls back on any error and retries MySQL deadlocks up to two times. It always releases its connection.
+
+## Analytics definitions
+
+Placed students are distinct students with **accepted** offers. Placement percentage is placed students / all registered students, including suspended profiles. Branch percentages use the same definition within each branch. Published-job counts exclude past deadlines. CTC minimum, average, median and maximum use accepted offers only; empty salary datasets display a dash. Company participation uses LEFT JOIN so companies with no jobs or applicants are retained. CSV export includes branch counts and uses formula-injection protection.
+
+## API map
+
+| Area           | Routes                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth           | POST /api/auth/register, /login, /logout; GET /api/me                                                                                             |
+| Student        | PUT /api/profile; POST /api/jobs/:id/apply                                                                                                        |
+| Company        | PUT /api/company (recruiter's own company)                                                                                                        |
+| Jobs           | GET /api/jobs, /api/jobs/:id; POST /api/jobs; PUT/PATCH /api/jobs/:id                                                                             |
+| Drives         | GET/POST /api/drives; PUT/PATCH /api/drives/:id                                                                                                   |
+| Applications   | GET /api/applications; PATCH /api/applications/:id                                                                                                |
+| Interviews     | GET/POST /api/interviews; PATCH /api/interviews/:id                                                                                               |
+| Offers         | GET/POST /api/offers; PATCH /api/offers/:id                                                                                                       |
+| Administration | GET /api/admin/analytics, /recruiters, /students, /companies, /audit; PATCH /api/admin/recruiters/:id and /students/:id; POST /api/admin/branches |
+| Public         | GET /api/health, /api/branches, /api/public                                                                                                       |
+
+## Limitations and deliberate boundaries
+
+This is an academic v1, not a multi-university service. There is no password recovery, email verification, notifications, resume file hosting, AI ranking, payments or external HR integration. Student academic fields are self-declared; a real campus should establish verification/approval before using them for decisions. Audit rows are append-only through the API but a privileged database administrator can change them. Lists load the local dataset as a whole (audit is capped at 500); larger deployments need pagination and aggregate query optimization. Auth rate limiting is process-local. There is no full administrator-account management screen; creation uses a controlled CLI. Company editing belongs to its recruiter; admin companies are an oversight list. Branches can be added but not deleted through the app. No production email, backups, load test, independent penetration test, or MySQL Workbench screenshots are claimed.
+</pre></details><details><summary>setup.md</summary><pre># Setup
+
+## Prepared local environment
+
+The current computer has a project-local MySQL 8.4.13 instance in the workspace's `work` directory. It listens only on `127.0.0.1:3307`; no Windows service or system-wide database installation was created. `backend/.env` contains the local application connection and a randomly generated signing secret. Keep this file private.
+
+The app is served at **http://127.0.0.1:3001**. On this prepared computer open `C:\Users\Asus\Documents\Project Work\SEEK` and double-click `Start-SEEK.cmd`. The launcher is inside the project root and starts the existing database and built application. Logs are saved under `logs`. It preserves saved records. Its MySQL workspace defaults to `C:\Users\Asus\Documents\Codex\2026-11-03\mak\work` and can be supplied through the `-MySqlWorkspace` parameter. On other computers, configure and start your own MySQL using the clean setup below.
+
+The final submission is a source package. It includes `.env.example` and excludes private `.env`, dependencies and local database files. Run `npm.cmd ci` and configure the database before running a newly extracted copy. Windows users can use `npm.cmd` in every command below if PowerShell blocks `npm.ps1`.
+
+| Role          | Email               | Local demonstration password |
+| ------------- | ------------------- | ---------------------------- |
+| Student       | student@seek.test   | SeekCampus2027!              |
+| Recruiter     | recruiter@seek.test | SeekCampus2027!              |
+| Administrator | admin@seek.test     | SeekCampus2027!              |
+
+Additional seeded students use `student2@seek.test` through `student8@seek.test`; recruiters use `recruiter2@seek.test` through `recruiter6@seek.test`. Recruiter 6 begins pending. The seed uses a single explicitly configured demo password, and is never run automatically by the web server.
+
+## Clean setup on another computer
+
+1. Install Node.js 22.13+ and MySQL 8.0.16+ (8.4 LTS recommended and tested). Alternatively use the included Docker Compose service if Docker is already available.
+2. Extract the project into a folder and open a terminal there.
+3. Create an empty MySQL database and a scoped account in your MySQL administration session:
+
+```sql
+CREATE DATABASE seek CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'seek'@'localhost' IDENTIFIED BY 'choose-a-strong-database-password';
+GRANT ALL PRIVILEGES ON seek.* TO 'seek'@'localhost';
+```
+
+4. Copy `backend/.env.example` to `backend/.env`. Set DB_HOST, DB_PORT (normally 3306), DB_NAME, DB_USER and DB_PASSWORD. Generate a secret using `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and put the result in JWT_SECRET. Set SEED_PASSWORD to a demonstration password with at least 10 characters. Do not commit `.env`.
+5. Install and initialize:
+
+```sh
+npm ci
+npm run db:migrate
+npm run db:seed
+npm run build
+npm start
+```
+
+6. Visit `http://localhost:3001` and sign in with a seed account and your chosen SEED_PASSWORD. To develop with hot reload instead, use `npm run dev` and visit `http://localhost:5173`.
+
+Docker alternative: export DB_PASSWORD and MYSQL_ROOT_PASSWORD in your shell, then run `docker compose up -d mysql`. Set DB_PORT=3306, DB_USER=seek and the same DB_PASSWORD in the backend environment. The Compose database binds only to loopback and persists in a named volume. The app itself runs via Node. The Docker path is provided but was not executed during verification.
+
+## Testing
+
+`npm test` runs database-independent business-rule tests. For integration tests, create a **separate** database named `seek_test`, grant the local application user permission to it, and set DB_NAME=seek_test in the test terminal. Never use your real records database for integration tests.
+
+PowerShell:
+
+```powershell
+$env:DB_NAME='seek_test'
+npm run db:migrate
+npm run db:seed
+npm run test:integration
+Remove-Item Env:DB_NAME
+```
+
+POSIX shell:
+
+```sh
+DB_NAME=seek_test npm run db:migrate
+DB_NAME=seek_test npm run db:seed
+DB_NAME=seek_test npm run test:integration
+```
+
+Integration tests refuse names that do not end in `_test`. They create uniquely named fixtures and preserve them for inspection; repeated runs add fixtures. Seed runs only on an empty database. To repeat from a clean state, create a fresh dedicated database ending in `_test`; do not delete a database containing valuable records.
+
+## Administrator creation
+
+Set ADMIN_EMAIL, ADMIN_NAME and ADMIN_PASSWORD in a private shell environment, then run `npm run admin:create`. This inserts an administrator and an audit event. The public registration form permits only students and recruiters. Existing administrator records can be suspended through a controlled database administration procedure; there is no public administrator signup or password-reset flow.
+
+## Troubleshooting
+
+| Symptom                       | Resolution                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Cannot connect / ECONNREFUSED | Start MySQL; verify DB_HOST and DB_PORT. The prepared copy uses 3307, a fresh setup normally uses 3306.   |
+| Access denied                 | Match the MySQL user/password and host grant to the environment.                                          |
+| JWT_SECRET error              | Set at least 32 random characters. Restart Express after changing the environment.                        |
+| Pending account               | Sign in as the administrator and approve the recruiter.                                                   |
+| Ineligible for every job      | Complete the resume URL and academic profile; check graduation year, branch and single-offer policy.      |
+| Request origin rejected       | Use the documented localhost URL or set APP_ORIGIN to the exact browser origin, then restart.             |
+| Blank page / old assets       | Run the build and reload. Express serves `frontend/dist`; development uses Vite.                          |
+| Seed refuses to run           | It protects existing records. Use a new empty database for another demonstration dataset.                 |
+| Session ended                 | Sessions expire after one hour. Sign in again. Logout invalidates all existing sessions for that account. |
+| Duplicate interview round     | Each application can have only one row for a given round number; edit the existing interview.             |
+
+All API timestamps are stored in UTC. The UI displays them in the browser's local timezone. Forms convert local date/time input to UTC. CTC is annualized in ₹ lakhs, including internships.
+
+## Before using real campus information
+
+Use a fresh database without sample accounts. Set a unique secret, remove seed passwords from the environment, and restrict database grants to runtime needs after schema installation. Keep the app local unless you separately configure HTTPS, secure production cookies, a single allowed APP_ORIGIN, backups and deployment access. This handoff does not claim public-hosting readiness or an independent security audit.
+</pre></details><p><small>Source snapshot from the local SEEK project. Build phases are an explanatory organization of the implementation. This guide does not assert a new test run or production readiness.</small></p></main><script>
+const groups={"Architecture":[["Student · Recruiter · Admin","Three role-specific portals share one backend and database. Students manage profiles and applications. Recruiters manage their recruitment records. Admins approve accounts and inspect placement reports.","frontend/src/App.tsx"],["React presentation","React renders portal screens. React Router selects the screen. Shared components provide consistent forms and feedback. The browser sends HTTP requests and renders returned data.","frontend/src/views.tsx"],["API client → Express","The api helper sends JSON to /api with same-origin credentials. It reports API errors and broadcasts a session-ended event on an authentication failure. Express serves REST endpoints and, after build, the frontend assets.","frontend/src/api.ts"],["Authentication → authorization","A signed JWT lives in an HttpOnly cookie. The server checks account status and token version on authenticated requests. Role checks control actions, while ownership checks restrict each recruiter to their records.","backend/src/app.ts"],["Validation → business rules","Zod validates request shapes and ranges. Pure domain rules determine eligibility and allowed application transitions. Authorization and business decisions run on the server.","backend/src/validators.ts"],["Transactions → MySQL","Parameterized mysql2 queries bind values separately from SQL. Transactions group related writes. Row locks serialize conflicting updates, constraints protect relationships, and failures roll back.","backend/src/database/connection.ts"],["JSON response → screen","Successful operations return JSON. The frontend refreshes relevant data. Invalid inputs return 400, denied operations 403, missing records 404 and conflicting operations 409 where implemented.","backend/src/app.ts"]],"Application pipeline":[["Profile and eligibility","Student supplies academics and resume URL. Eligibility checks resume, CGPA, backlogs, branch, graduation year, publication state, drive status, deadline, prior application and accepted-offer status.","backend/src/domain.ts"],["Apply → transaction","POST /api/jobs/:id/apply checks student permissions, locks relevant student/job rows, recomputes eligibility and inserts the application and audit event atomically. UNIQUE(student_id,job_id) protects against duplicate submissions.","backend/src/app.ts"],["Applied → shortlisted","The owning recruiter reviews applications. Applied can become shortlisted or rejected. Rejected is terminal in the transition map.","backend/src/domain.ts"],["Shortlisted → interview or selected","Shortlisted candidates may move to interview, selected or rejected. Scheduling inserts an interview round and updates application stage in one transaction. Multiple rounds have unique application/round pairs.","backend/src/app.ts"],["Interview → selected or rejected","Recruiters can manage interview scheduling and feedback. The application stage can progress from interview to selected or rejected. Students may withdraw while applied, shortlisted or interview. Rejection or withdrawal cancels scheduled rounds.","backend/src/app.ts"],["Selected → offered","Offer creation is a dedicated operation. It checks selection, recruiter ownership and existing accepted offers, then creates the offer and changes the application to offered in one transaction. Selection can also become rejected.","backend/src/app.ts"],["Pending offer → accepted or declined","The student responds before the deadline. Acceptance locks the student record and checks for another accepted offer. One accepted offer blocks subsequent applications under the single-offer policy.","backend/src/app.ts"],["Accepted offer → analytics","Placement counts use distinct students with accepted offers. Placement percentage divides this by registered students. Salary statistics use accepted offers. LEFT JOIN preserves companies and branches with no matching activity.","backend/src/app.ts"]],"Build phases":[["1 Requirements and roles","Define student, recruiter and placement-office responsibilities, eligibility policy, recruitment stages and reporting requirements. This sequence explains the implementation structure rather than claiming a recorded development timeline.","PRODUCT.md"],["2 Relational schema","Define twelve InnoDB tables, primary and foreign keys, uniqueness, checks and indexes. Separate identities, role profiles, jobs and recruitment events. Use job_branches for many-to-many eligibility.","backend/src/database/migrations/001_initial_schema.sql"],["3 Backend and permissions","Configure Express and MySQL, build authentication, role and ownership checks, validation, transaction helpers and domain rules. Add routes for each recruitment operation.","backend/src/app.ts"],["4 Portal interfaces","Compose public and authenticated routes, forms, lists and dashboards. Connect actions to the shared API helper and present errors and persisted server results.","frontend/src/App.tsx"],["5 Database setup and demo data","Install dependencies, configure environment, run db:migrate and db:seed against the intended local database. Seed creates demonstration records. Read setup.md before running database commands.","docs/setup.md"],["6 Verification","npm test exercises pure domain rules. npm run test:integration exercises database and API behavior, including transaction rollback, constraints and permissions. Integration work needs its dedicated test database.","tests/integration.ts"],["7 Compile and run","npm run build compiles backend and bundles frontend. npm start runs the built backend, which serves the frontend. Development uses npm run dev and Vite API proxying. MySQL must be reachable.","package.json"],["8 Production work remaining","The documented academic v1 still needs verified academics, identity/email verification, recovery, backups, deployment settings, pagination and operational monitoring before a real campus rollout.","docs/project_details.md"]],"Database relationships":[["users → students / recruiters","One shared authentication row has one optional role profile. Students link to branches. Recruiters link to companies. Users also act in audit_logs.","backend/src/database/migrations/001_initial_schema.sql"],["companies → placement_drives → jobs","Companies run drives. Recruiters create drives and own jobs. A drive contains multiple jobs, each carrying eligibility criteria and deadlines.","backend/src/database/migrations/001_initial_schema.sql"],["jobs ↔ branches","job_branches is the junction table. Its composite key prevents duplicate mappings and keeps branch lists relational.","backend/src/database/migrations/001_initial_schema.sql"],["students → applications ← jobs","Each application connects one student to one job. The unique student/job pair prevents repeat applications. Its status describes recruitment progress.","backend/src/database/migrations/001_initial_schema.sql"],["applications → interviews / offers","An application can have multiple interview rounds and at most one offer. Offer acceptance determines placement reporting. Audit logs record actor, action and entity context.","backend/src/database/migrations/001_initial_schema.sql"]]};
+let current=Object.keys(groups)[0];
+const nav=document.getElementById('nav'), flow=document.getElementById('flow'), detail=document.getElementById('detail');
+function select(i){flow.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));const item=groups[current][i];detail.replaceChildren();const heading=document.createElement('h2');heading.textContent=item[0];const paragraph=document.createElement('p');paragraph.textContent=item[1];const file=document.createElement('code');file.textContent=item[2];detail.append(heading,paragraph,file)}
+function draw(){nav.replaceChildren();Object.keys(groups).forEach(name=>{const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===current));b.onclick=()=>{current=name;draw()};nav.append(b)});flow.replaceChildren();groups[current].forEach((item,i)=>{if(i){const arrow=document.createElement('div');arrow.className='arrow';arrow.textContent='↓';arrow.setAttribute('aria-hidden','true');flow.append(arrow)}const b=document.createElement('button');b.className='node';b.textContent=item[0];b.onclick=()=>select(i);flow.append(b)});select(0)}draw();
+</script></html>
