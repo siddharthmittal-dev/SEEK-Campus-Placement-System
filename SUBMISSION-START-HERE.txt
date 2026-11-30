@@ -1,0 +1,24 @@
+SEEK LOCAL SUBMISSION
+
+Open this folder in VS Code. On the prepared computer, double-click Start-SEEK.cmd.
+Then visit http://127.0.0.1:3001.
+
+On a new computer, follow docs/setup.md. Install Node.js and MySQL, copy
+backend/.env.example to backend/.env, configure the database and a random secret,
+then run npm.cmd ci, npm.cmd run db:migrate, npm.cmd run db:seed,
+npm.cmd run build and npm.cmd start. Run each command separately.
+
+The archive excludes private .env files, database data and node_modules.
+The launcher uses port 3001. Custom app ports should use npm.cmd start.
+
+Documentation
+- SEEK Project Guide.docx is the beginner handbook.
+- docs/explanation_for_viva.md provides questions and a demonstration sequence.
+- docs/project_details.md explains the schema, rules, routes and limitations.
+- docs/setup.md covers setup and troubleshooting.
+- docs/queries.sql contains SQL examples for the viva.
+- SEEK-Architecture-Viva.html provides clickable architecture cards offline.
+
+Verification on 27 November 2026
+Production build passed. All 9 domain tests and 51 API/database checks passed.
+Integration tests used the separate seek_test database.
