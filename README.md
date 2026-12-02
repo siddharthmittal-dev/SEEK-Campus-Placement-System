@@ -14,9 +14,9 @@ React + TypeScript on the client, Express + TypeScript and MySQL behind it.
 
 <br />
 
-| [Student workspace](docs/screenshots/student-desktop.png) | [Placement-office workspace](docs/screenshots/admin-desktop.png) |
+| [Student workspace](docs/screenshots/student-desktop.png) | [Placement-office workspace](docs/screenshots/03_admin_dashboard.png) |
 | :---: | :---: |
-| ![Student dashboard showing opportunities, applications, an interview, and profile status](docs/screenshots/student-desktop.png) | ![Placement dashboard showing recruiter approval and placement analytics](docs/screenshots/admin-desktop.png) |
+| ![Student dashboard showing opportunities, applications, an interview, and profile status](docs/screenshots/student-desktop.png) | ![Placement dashboard showing recruiter approval and placement analytics](docs/screenshots/03_admin_dashboard.png) |
 
 > **Local academic project.** SEEK is designed to run on a configured computer or private development environment. It is not a hosted service or a claim of production readiness.
 
